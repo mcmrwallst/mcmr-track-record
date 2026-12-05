@@ -1,0 +1,21 @@
+{
+  "_what_this_is": "Frozen month-end record. Never regenerated; corrections go in a dated notice beside this file (methodology \u00a710).",
+  "month": "2026-11",
+  "partial_month": false,
+  "methodology_version": "1.2",
+  "built_from_commit": "322104b",
+  "frozen_on": "2026-12-05",
+  "label": "Frozen on 2026-12-05",
+  "return_pct": 10.6453,
+  "index": 127.1353,
+  "open_at_month_end": [
+    {
+      "trade_id": "T005",
+      "instrument": "SPX",
+      "mark": 7344.73,
+      "open_r": 4.8438,
+      "open_pct": 19.3753
+    }
+  ],
+  "closed_in_month": []
+}
