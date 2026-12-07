@@ -5,7 +5,7 @@ prove, and how to check both without taking my word for anything. It is
 generated from the receipt files in `/receipts`, not written by hand, so it
 cannot drift out of line with the evidence.
 
-*Generated 2026-12-05 17:22 UTC — 52 of 52 commits attested.*
+*Generated 2026-12-07 20:27 UTC — 53 of 53 commits attested.*
 
 ---
 
@@ -134,6 +134,7 @@ equally strong, and the table does not pretend otherwise.
 | `05b76b2e` `Create 2026-12-04_USDJPY-SHORT_THESIS.md` | 2026-12-04 21:58:00Z | 2026-12-04 21:58:23Z | 23s | GitHub receipt + Bitcoin |
 | `0706324d` `SPX500 short — update 5: stop moved to entry` | 2026-12-04 22:54:38Z | 2026-12-04 22:54:50Z | 12s | GitHub receipt + Bitcoin |
 | `322104b5` `November month-end: SPX closes 23–30 Nov an...` | 2026-12-05 17:22:14Z | 2026-12-05 17:22:25Z | 11s | GitHub receipt + Bitcoin |
+| `5fdf69ea` `USD/JPY short exit, thesis withdrawn (+0.24...` | 2026-12-07 20:27:02Z | 2026-12-07 20:27:26Z | 24s | GitHub receipt + Bitcoin |
 
 ## External anchors (X)
 
