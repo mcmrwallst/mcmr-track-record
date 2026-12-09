@@ -7,7 +7,7 @@
 | Since inception | This month | Max drawdown | Win rate | Open positions |
 |:---:|:---:|:---:|:---:|:---:|
 | **+27.14%** | **+10.65%** | **−3.68%** | **50%** | **1** |
-| <sub>simple · compounded +29.13%</sub> | <sub>Nov 2026</sub> | <sub>month-end · daily −19.6%</sub> | <sub>2 of 4 · wins avg 4.2× losses</sub> | <sub>listed below</sub> |
+| <sub>simple · compounded +29.13%</sub> | <sub>Nov 2026</sub> | <sub>month-end · from closed equity −4.2% · daily −19.6% incl. open profit given back</sub> | <sub>2 of 4 · wins avg 4.2× losses</sub> | <sub>listed below</sub> |
 
 ![Growth](performance/charts/index.svg)
 
@@ -48,7 +48,8 @@
 | Best / worst month | +13.82% / −3.68% | Win rate | 50% |
 | Positive months | 4 of 5 | Avg win / avg loss | +4.25R / −1.00R |
 | Max drawdown, month-end | −3.68% (Jul 2026 → Aug 2026) | Payoff ratio | 4.25 |
-| Max drawdown, daily | −19.65% (20 Nov → 30 Nov) | Expectancy | +1.62R |
+| Max drawdown, daily (incl. open profit given back) | −19.65% (20 Nov → 30 Nov) | Expectancy | +1.62R |
+| Max drawdown from closed equity | −4.20% (22 Jul → 25 Aug) | | |
 | Current drawdown | −19.65% | Profit factor | 4.25 |
 | Longest under water | 1 month | Best-trade share of total R | 73% (T002) |
 | Return ÷ max drawdown | 7.4 | Avg hold, winners / losers | 21.5 days / 7.5 days |
@@ -92,6 +93,6 @@
 - **Valuation.** Open positions at the official close: month-end marks for monthly figures, the latest daily close for this month.
 - **Gross.** Transaction costs assumed negligible; futures carry not modelled.
 - **Backfilled months.** Jul 2026, Aug 2026, Sep 2026, Oct 2026 were calculated on 2026-11-20 from public closing prices, after the fact; later months freeze at month-end.
-- **Rules:** [methodology v1.2](methodology/v1.md). **Data:** [registry](performance/registry.csv) · [marks](performance/marks.csv) · [daily prices](performance/prices/) · [validation report](performance/VALIDATION.md). Built from data commit `322104b`.
+- **Rules:** [methodology v1.3](methodology/v1.md). **Data:** [registry](performance/registry.csv) · [marks](performance/marks.csv) · [daily prices](performance/prices/) · [validation report](performance/VALIDATION.md). Built from data commit `322104b`.
 
 </details>

@@ -547,6 +547,34 @@ def drawdown_series(points):
     return out, worst
 
 
+def closed_equity_drawdown(daily, trades):
+    """Fall of the daily index below the highest *closed-trade* equity reached so far.
+
+    The peak counts realised results only (100 + every trade closed on or before that
+    day); open profit never raises it. The daily value counts open positions at that
+    day's close, as in the daily drawdown. So the figure answers: had every open
+    position been closed at that close, how far below the best realised equity would
+    the record have stood? Open profit given back is not counted; a realised loss, or
+    an open position marked below its entry, is.
+    Returns ([(day, drawdown%)], (worst%, peak_day, trough_day)), drawdown <= 0 and in
+    points of starting equity (methodology §8). peak_day is the day the realised high was
+    set (INCEPTION if never exceeded).
+    """
+    closed_trades = sorted((t for t in trades.values() if t.closed), key=lambda t: t.exit_date)
+    hwm, hwm_day = 100.0, INCEPTION
+    worst = (0.0, None, None)
+    out = []
+    for d, v in daily:
+        realised = 100.0 + sum(t.result_pct for t in closed_trades if t.exit_date <= d)
+        if realised > hwm + 1e-12:
+            hwm, hwm_day = realised, d
+        dd = min(0.0, v - hwm)
+        out.append((d, dd))
+        if dd < worst[0] - 1e-12:
+            worst = (dd, hwm_day, d)
+    return out, worst
+
+
 def longest_under_water(values):
     """Most consecutive points below a previous peak; (count, ongoing)."""
     peak = None
@@ -827,7 +855,7 @@ def headline_cells(ctx, where="page"):
         ("Since inception", f"**{fmt_pct(m['since_inception'])}**",
          f"simple · compounded {fmt_pct(m['compounded'])}"),
         (mtd_label, f"**{fmt_pct(live.ret)}**", f"{calendar.month_abbr[live.m]} {live.y}"),
-        ("Max drawdown", f"**{fmt_pct(m['mdd_m'])}**", f"month-end · daily {fmt_pct(m['mdd_d'], nd=1)}"),
+        ("Max drawdown", f"**{fmt_pct(m['mdd_m'])}**", f"month-end · from closed equity {fmt_pct(m['mdd_c'], nd=1)} · daily {fmt_pct(m['mdd_d'], nd=1)} incl. open profit given back"),
         ("Win rate", f"**{win}**", f"{s['n_win']} of {s['n_closed']} · {payoff}" if payoff
          else f"{s['n_win']} of {s['n_closed']} closed"),
         ("Open positions", f"**{n_open}**",
@@ -891,7 +919,8 @@ def build_performance_md(ctx):
           f"| Positive months | {m['pos_months']} of {m['n_months']} | Avg win / avg loss | "
           f"{fmt_r(s['avg_win'])} / {fmt_r(s['avg_loss'])} |",
           f"| Max drawdown, month-end | {fmt_pct(m['mdd_m'])} ({m['mdd_m_span']}) | Payoff ratio | {payoff_text} |",
-          f"| Max drawdown, daily | {fmt_pct(m['mdd_d'])} ({m['mdd_d_span']}) | Expectancy | {fmt_r(s['expectancy'])} |",
+          f"| Max drawdown, daily (incl. open profit given back) | {fmt_pct(m['mdd_d'])} ({m['mdd_d_span']}) | Expectancy | {fmt_r(s['expectancy'])} |",
+          f"| Max drawdown from closed equity | {fmt_pct(m['mdd_c'])} ({m['mdd_c_span']}) | | |",
           f"| Current drawdown | {fmt_pct(m['current_dd'])} | Profit factor | {s['profit_factor_text']} |",
           f"| Longest under water | {uw_n} month{'s' if uw_n != 1 else ''}{' (ongoing)' if uw_on else ''} "
           f"| Best-trade share of total R | {best_share_text} |",
@@ -1335,6 +1364,7 @@ def main(argv=None):
     me_points = [(INCEPTION, 100.0)] + [(mo.end, mo.index) for mo in complete]
     _, (mdd_m, pk_m, tr_m) = drawdown_series(me_points)
     _, (mdd_d, pk_d, tr_d) = drawdown_series(daily)
+    _, (mdd_c, pk_c, tr_c) = closed_equity_drawdown(daily, trades)
     live_index = months[-1].index
     peak_all = max([v for _, v in me_points] + [v for _, v in daily])
     ytd = 0.0
@@ -1352,6 +1382,7 @@ def main(argv=None):
         "index": live_index, "since_inception": since, "ytd": ytd,
         "mdd_m": mdd_m, "mdd_m_span": span(pk_m, tr_m, lambda d: d.strftime("%b %Y")),
         "mdd_d": mdd_d, "mdd_d_span": span(pk_d, tr_d, lambda d: _dm(d)),
+        "mdd_c": mdd_c, "mdd_c_span": span(pk_c, tr_c, lambda d: _dm(d)),
         "current_dd": live_index - peak_all,
         "n_open": sum(1 for t in trades.values() if not t.closed),
         "n_months": len(complete),
@@ -1386,7 +1417,8 @@ def main(argv=None):
     write_if_changed(os.path.join(PERF, "VALIDATION.md"), "\n".join(vlines) + "\n")
 
     print(f"Built PERFORMANCE.md to {as_of}: index {live_index:.2f}, "
-          f"month-end MDD {mdd_m:.2f}%, daily MDD {mdd_d:.2f}%")
+          f"month-end MDD {mdd_m:.2f}%, daily MDD {mdd_d:.2f}%, "
+          f"closed-equity MDD {mdd_c:.2f}%")
     for w in warnings:
         print("  warning:", w)
     return 0

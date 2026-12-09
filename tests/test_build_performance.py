@@ -106,6 +106,43 @@ def test_drawdown_peak_and_trough():
     assert (peak, trough) == ("b", "c")
 
 
+# ---- drawdown from closed equity ---------------------------------------------------
+
+def test_closed_equity_ignores_open_profit_given_back():
+    """+10% open, given back to +2% and closed there: daily MDD -8, closed-equity MDD 0."""
+    t = make_trade(-1, 100.0, 101.0, risk=2.0, opened=date(2026, 8, 1))
+    t.exit_date, t.result_pct = date(2026, 8, 20), 2.0
+    daily = [(date(2026, 8, 1), 100.0), (date(2026, 8, 10), 110.0), (date(2026, 8, 20), 102.0)]
+    _, (d_mdd, _, _) = bp.drawdown_series(daily)
+    _, (c_mdd, peak, trough) = bp.closed_equity_drawdown(daily, {"T9": t})
+    assert d_mdd == pytest.approx(-8.0)
+    assert c_mdd == pytest.approx(0.0)
+    assert (peak, trough) == (None, None)
+
+
+def test_closed_equity_counts_open_loss_below_realised_high():
+    """First trade banks +4%; second is marked 3% under water: -3 from the 104 realised high."""
+    a = closed("T1", 2.0, risk=2.0, opened=date(2026, 8, 1), closed_on=date(2026, 8, 5))
+    b = make_trade(-1, 100.0, 101.0, risk=2.0, opened=date(2026, 8, 6))
+    b.trade_id = "T2"
+    daily = [(date(2026, 8, 1), 100.0), (date(2026, 8, 5), 104.0),
+             (date(2026, 8, 6), 104.0), (date(2026, 8, 7), 101.0), (date(2026, 8, 8), 106.0)]
+    series, (mdd, peak, trough) = bp.closed_equity_drawdown(daily, {"T1": a, "T2": b})
+    assert mdd == pytest.approx(-3.0)
+    assert (peak, trough) == (date(2026, 8, 5), date(2026, 8, 7))
+    assert dict(series)[date(2026, 8, 8)] == 0.0           # open profit above the high: no drawdown
+
+
+def test_closed_equity_counts_realised_loss_and_never_exceeds_daily():
+    a = closed("T1", -1.0, risk=4.0, opened=date(2026, 8, 1), closed_on=date(2026, 8, 5))
+    daily = [(date(2026, 8, 1), 100.0), (date(2026, 8, 3), 98.0), (date(2026, 8, 5), 96.0)]
+    _, (mdd, peak, trough) = bp.closed_equity_drawdown(daily, {"T1": a})
+    assert mdd == pytest.approx(-4.0)
+    assert (peak, trough) == (bp.INCEPTION, date(2026, 8, 5))
+    _, (d_mdd, _, _) = bp.drawdown_series([(bp.INCEPTION, 100.0)] + daily)
+    assert mdd >= d_mdd - 1e-9                              # realised high <= any running high
+
+
 def test_under_water_recovered_and_ongoing():
     assert bp.longest_under_water([100, 110, 99, 105, 120]) == (2, False)
     assert bp.longest_under_water([100, 110, 99, 105, 108]) == (3, True)
@@ -209,7 +246,7 @@ def test_compounded_side_figure():
 def test_readme_block_only_touches_markers(tmp_path):
     readme = tmp_path / "README.md"
     readme.write_text(f"# Title\n\nintro\n\n{bp.README_START}\nold\n{bp.README_END}\n\n## Rest\nkept\n")
-    ctx = {"metrics": {"since_inception": 10.0, "compounded": 10.5, "mdd_m": -2.0, "mdd_d": -3.0,
+    ctx = {"metrics": {"since_inception": 10.0, "compounded": 10.5, "mdd_m": -2.0, "mdd_d": -3.0, "mdd_c": -1.0,
                        "n_open": 0},
            "stats": {"win_rate": 50.0, "payoff": None, "n_win": 1, "n_closed": 2},
            "months": [bp.Month(2026, 8, date(2026, 7, 31), date(2026, 8, 31), True, False, ret=4.0)],
