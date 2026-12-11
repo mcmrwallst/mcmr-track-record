@@ -205,9 +205,9 @@ def test_validation_catches_stop_before_exit_and_bad_fill(tmp_path):
 def test_frozen_files_are_not_regenerated(tmp_path, monkeypatch):
     root = tmp_path
     (root / "trades").mkdir()
-    (root / "trades" / "t.md").write_text("line1\nline2\nline3\n")
+    (root / "trades" / "t.md").write_text("line1\nline2\nline3\n", encoding="utf-8")
     (root / "methodology").mkdir()
-    (root / "methodology" / "v1.md").write_text("**Version:** 1.1 ·\n")
+    (root / "methodology" / "v1.md").write_text("**Version:** 1.1 ·\n", encoding="utf-8")
     perf = root / "performance"
     (perf / "prices").mkdir(parents=True)
     rows = [
@@ -215,27 +215,28 @@ def test_frozen_files_are_not_regenerated(tmp_path, monkeypatch):
          "direction", "price", "stop", "risk_pct", "notional_pct", "result_r", "result_pct",
          "pct_source", "verdict", "file", "line", "note"],
         ["E1", "2026-07-22", "date", "T1", "TH1", "open", "X", "", "short", "100", "101", "2.00",
-         "", "", "", "", "", "trades/t.md", "1", ""],
+         "200", "", "", "", "", "trades/t.md", "1", ""],
         ["E2", "2026-08-10", "date", "T1", "TH1", "exit", "X", "", "short", "98", "101", "2.00",
          "", "2.00", "4.00", "stated", "Confirmed", "trades/t.md", "2", ""],
     ]
-    with open(perf / "registry.csv", "w", newline="") as fh:
+    with open(perf / "registry.csv", "w", newline="", encoding="utf-8") as fh:
         csv.writer(fh).writerows(rows)
     (perf / "marks.csv").write_text("month_end,trade_id,instrument,mark,price_source,source_url\n"
-                                    "2026-07-31,T1,X,99,test,test\n")
+                                    "2026-07-31,T1,X,99,test,test\n", encoding="utf-8")
     (perf / "prices" / "X.csv").write_text(
         "date,open,high,low,close,source\n2026-07-22,100,100.5,99.8,100,t\n"
-        "2026-07-31,99,99.2,98.9,99,t\n2026-08-10,98.5,98.6,97.9,98,t\n")
+        "2026-07-31,99,99.2,98.9,99,t\n2026-08-10,98.5,98.6,97.9,98,t\n", encoding="utf-8")
     monkeypatch.chdir(root)
+    monkeypatch.setitem(bp.COST_BPS_PER_SIDE, "X", 0.5)
     assert bp.main(["--today", "2026-09-15"]) == 0
     frozen = perf / "months" / "2026-07.json"
-    assert json.loads(frozen.read_text())["label"] == "Backfilled on 2026-09-15"
-    frozen.write_text('{"label": "Frozen on 2026-08-01", "sentinel": true}')
+    assert json.loads(frozen.read_text(encoding="utf-8"))["label"] == "Backfilled on 2026-09-15"
+    frozen.write_text('{"label": "Frozen on 2026-08-01", "sentinel": true}', encoding="utf-8")
     assert bp.main(["--today", "2026-09-16"]) == 0
-    assert json.loads(frozen.read_text())["sentinel"] is True          # untouched
-    before = (root / "PERFORMANCE.md").read_text()
+    assert json.loads(frozen.read_text(encoding="utf-8"))["sentinel"] is True          # untouched
+    before = (root / "PERFORMANCE.md").read_text(encoding="utf-8")
     assert bp.main(["--today", "2026-09-16"]) == 0
-    assert (root / "PERFORMANCE.md").read_text() == before            # idempotent
+    assert (root / "PERFORMANCE.md").read_text(encoding="utf-8") == before            # idempotent
 
 
 def test_compounded_side_figure():
@@ -245,14 +246,14 @@ def test_compounded_side_figure():
 
 def test_readme_block_only_touches_markers(tmp_path):
     readme = tmp_path / "README.md"
-    readme.write_text(f"# Title\n\nintro\n\n{bp.README_START}\nold\n{bp.README_END}\n\n## Rest\nkept\n")
+    readme.write_text(f"# Title\n\nintro\n\n{bp.README_START}\nold\n{bp.README_END}\n\n## Rest\nkept\n", encoding="utf-8")
     ctx = {"metrics": {"since_inception": 10.0, "compounded": 10.5, "mdd_m": -2.0, "mdd_d": -3.0, "mdd_c": -1.0,
                        "n_open": 0},
            "stats": {"win_rate": 50.0, "payoff": None, "n_win": 1, "n_closed": 2},
            "months": [bp.Month(2026, 8, date(2026, 7, 31), date(2026, 8, 31), True, False, ret=4.0)],
            "as_of": date(2026, 8, 31)}
     assert bp.update_readme(ctx, str(readme))
-    text = readme.read_text()
+    text = readme.read_text(encoding="utf-8")
     assert "old" not in text and "intro" in text and "kept" in text
     assert "**+10.00%**" in text and "**\u22122.00%**" in text
     assert not bp.update_readme(ctx, str(readme))           # second run: no change
@@ -260,9 +261,9 @@ def test_readme_block_only_touches_markers(tmp_path):
 
 def test_readme_without_markers_is_untouched(tmp_path):
     readme = tmp_path / "README.md"
-    readme.write_text("# Title\nno markers\n")
+    readme.write_text("# Title\nno markers\n", encoding="utf-8")
     assert not bp.update_readme({}, str(readme))
-    assert readme.read_text() == "# Title\nno markers\n"
+    assert readme.read_text(encoding="utf-8") == "# Title\nno markers\n"
 
 
 # ---- proof of timing table --------------------------------------------------------
@@ -286,3 +287,66 @@ def test_proof_table_push_log_links_activity_page():
     row = [l for l in L if "p.md" in l][0]
     assert "5 Aug 2026 10:09" in row
     assert "/activity?ref=main&sort=asc" in row and "Bitcoin proof" not in row
+
+
+# ---- v1.4: costs, stop moves, risk to stops ---------------------------------------
+
+def test_costs_charged_both_sides_plus_carry():
+    """350% notional at 0.5bp a side = 0.0175% a side; +4.00% gross becomes +3.915% net."""
+    t = make_trade(-1, 100.0, 101.0, risk=2.0, opened=date(2026, 8, 1))
+    t.instrument, t.notional_pct = "SPX", 350.0
+    t.exit_date, t.result_r, t.result_pct = date(2026, 8, 20), 2.0, 4.0
+    t.exit_row = {"event_id": "E2", "carry_pct": "0.05"}
+    assert bp.apply_costs({"T9": t}, []) == []
+    assert t.side_cost_pct == pytest.approx(0.0175)
+    assert t.result_pct == pytest.approx(4.0 - 0.035 - 0.05)
+    assert t.result_r == pytest.approx(t.result_pct / 2.0)
+    assert (t.result_r_gross, t.result_pct_gross) == (2.0, 4.0)
+
+
+def test_costs_stop_the_build_for_unknown_instrument():
+    t = make_trade(-1, 100.0, 101.0)
+    t.notional_pct = 100.0
+    errors = bp.apply_costs({"T9": t}, [])
+    assert errors and "no cost rate" in errors[0]
+
+
+def test_open_value_carries_entry_cost():
+    t = make_trade(-1, 100.0, 101.0, risk=2.0)
+    t.side_cost_pct = 0.05
+    assert t.open_value(99.0) == pytest.approx(2.0 - 0.05)
+
+
+def test_stop_move_to_entry_removes_risk_not_r():
+    t = make_trade(-1, 100.0, 102.0, risk=4.0, opened=date(2026, 9, 21))
+    t.stop_moves.append((date(2026, 12, 4), 100.0))
+    assert t.risk_at(date(2026, 12, 3)) == pytest.approx(4.0)
+    assert t.risk_at(date(2026, 12, 4)) == pytest.approx(0.0)       # from that close
+    assert t.stop_during(date(2026, 12, 4)) == 102.0                # working stop that day
+    assert t.stop_during(date(2026, 12, 5)) == 100.0
+    assert t.open_r(98.0) == pytest.approx(1.0)                     # R still vs entry stop
+
+
+def test_validation_uses_moved_stop_from_next_session():
+    t = make_trade(-1, 100.0, 102.0, opened=date(2026, 8, 3))
+    t.open_row = {"event_id": "E1", "ts_utc": "2026-08-03"}
+    t.stop_moves.append((date(2026, 8, 4), 100.0))
+    prices = {"X": {date(2026, 8, 3): (100, 100.2, 99.5, 100),
+                    date(2026, 8, 4): (99, 100.5, 98.0, 98.5),    # above 100: old stop still working
+                    date(2026, 8, 5): (98, 100.1, 97.5, 98.0)}}   # moved stop traded
+    errors, _ = bp.validate([], {"T9": t}, {}, prices, [])
+    assert not any("2026-08-04" in e for e in errors)
+    assert any("stop 100.0 traded on 2026-08-05" in e for e in errors)
+
+
+def test_floor_is_closed_drawdown_minus_risk_to_stops():
+    """Bank -4%, then a 2%-risk trade is open: floor = -4 - 2 = -6; drawdown sits above it."""
+    a = closed("T1", -1.0, risk=4.0, opened=date(2026, 7, 22), closed_on=date(2026, 8, 4))
+    b = make_trade(-1, 100.0, 101.0, risk=2.0, opened=date(2026, 8, 5))
+    b.trade_id = "T2"
+    daily = [(date(2026, 7, 22), 100.0), (date(2026, 8, 4), 96.0), (date(2026, 8, 6), 95.0)]
+    floor = dict(bp.closed_equity_floor(daily, {"T1": a, "T2": b}))
+    cdd = dict(bp.closed_equity_drawdown(daily, {"T1": a, "T2": b})[0])
+    assert floor[date(2026, 7, 22)] == pytest.approx(-4.0)          # T1 open, 4% at risk
+    assert floor[date(2026, 8, 6)] == pytest.approx(-6.0)
+    assert all(cdd[d] >= floor[d] - 1e-9 for d in floor)

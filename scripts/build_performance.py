@@ -57,6 +57,15 @@ MINUS = "\u2212"                  # typographic minus for displayed figures
 GREEN = "#1D9E75"
 RED = "#D85A30"
 GREY = "#8A8A8A"
+INK = "#2B2B2B"
+# One colour per thesis, in thesis-id order (TH01 first). Blue/orange/purple first so the
+# early theses differ in lightness as well as hue.
+THESIS_COLOURS = ["#3B6FB6", "#C98A1B", "#8455C7", "#2A8C8C", "#B5527A", "#6B7A2E"]
+
+# Methodology §12 (v1.4): trading cost per side, in basis points of notional, by instrument.
+# Fixed in advance and never revised for past trades. Commission + half the bid-ask spread,
+# rounded up. Charged on entry and on exit; FX carry is added from the exit row's carry_pct.
+COST_BPS_PER_SIDE = {"ZN": 1.0, "ZB": 1.5, "SPX": 0.5, "ES": 0.5, "USDJPY": 0.5}
 
 # CME notation: the digit after the second apostrophe is a fraction of a 32nd.
 # 108'15'5 = 108 + 15.5/32. 2 and 7 are the quarter ticks (.25 / .75).
@@ -155,6 +164,11 @@ class Trade:
     result_pct: float | None = None
     exit_row: dict | None = None
     events: list = field(default_factory=list)
+    stop_moves: list = field(default_factory=list)   # [(date published, new stop)]
+    side_cost_pct: float = 0.0      # §12: one side's trading cost, % of equity
+    cost_pct: float = 0.0           # §12: round trip + carry, closed trades only
+    result_r_gross: float | None = None
+    result_pct_gross: float | None = None
 
     @property
     def stop_distance(self):
@@ -165,6 +179,31 @@ class Trade:
 
     def open_pct(self, price):
         return self.open_r(price) * self.risk_pct
+
+    def open_value(self, price):
+        """Open result in % of equity, net of the entry side's cost (§12)."""
+        return self.open_pct(price) - self.side_cost_pct
+
+    def stop_at(self, d):
+        """Stop in force at the close of d: a move published on d counts from that close."""
+        stop = self.stop
+        for md, px in self.stop_moves:
+            if md <= d:
+                stop = px
+        return stop
+
+    def stop_during(self, d):
+        """Stop working during day d: moves published before d only."""
+        stop = self.stop
+        for md, px in self.stop_moves:
+            if md < d:
+                stop = px
+        return stop
+
+    def risk_at(self, d):
+        """% of equity lost from entry if the stop in force at d's close were hit; 0 once the
+        stop is at or beyond entry."""
+        return max(0.0, -self.open_pct(self.stop_at(d)))
 
     def is_open_at(self, d):
         """Open at the close of date d."""
@@ -253,6 +292,7 @@ REQUIRED = {
     "exit": ["trade_id", "thesis_id", "price", "result_r", "result_pct"],
     "update": ["trade_id"],
     "correction": ["trade_id"],
+    "stop": ["trade_id", "stop"],
     "add": ["trade_id", "price"],
     "reduce": ["trade_id", "price"],
     "conclusion": ["thesis_id"],
@@ -305,6 +345,8 @@ def build_trades(rows, errors):
         t.events.append(row)
         if ev == "correction" and row["stop"]:
             t.stop = parse_price(row["stop"])
+        if ev == "stop":
+            t.stop_moves.append((event_date(row), parse_price(row["stop"])))
         if ev == "exit":
             t.exit_date = event_date(row)
             t.exit_price = parse_price(row["price"])
@@ -398,9 +440,10 @@ def validate(rows, trades, marks, prices, month_ends, root=".", errors=None):
         for d, (o, h, l, c) in series.items():
             if not (t.open_date < d < last) and not (t.exit_date is None and d == last and d > t.open_date):
                 continue
-            hit = h >= t.stop if t.direction == -1 else l <= t.stop
+            stop = t.stop_during(d)
+            hit = h >= stop if t.direction == -1 else l <= stop
             if hit:
-                errors.append(f"{t.trade_id}: stop {t.stop} traded on {d}, before the recorded exit")
+                errors.append(f"{t.trade_id}: stop {stop} traded on {d}, before the recorded exit")
 
     for me in month_ends:
         for t in trades.values():
@@ -425,6 +468,33 @@ def validate(rows, trades, marks, prices, month_ends, root=".", errors=None):
                 errors.append(f"marks.csv: {d} {tid} mark {px} disagrees with "
                               f"prices/{t.price_key}.csv close {series[d][3]}")
     return errors, warnings
+
+
+def apply_costs(trades, errors):
+    """Methodology §12: every result net of trading costs. Runs after validation, so the
+    registry's stated (gross) figures are what validation checks; the stated figures stay in
+    result_r_gross / result_pct_gross."""
+    for t in trades.values():
+        bps = COST_BPS_PER_SIDE.get(t.instrument)
+        if bps is None:
+            errors.append(f"{t.trade_id}: no cost rate for {t.instrument} in COST_BPS_PER_SIDE (§12)")
+            continue
+        if t.notional_pct is None:
+            errors.append(f"{t.trade_id}: notional_pct is needed to charge costs (§12)")
+            continue
+        t.side_cost_pct = t.notional_pct * bps / 10000
+        if t.closed:
+            carry = t.exit_row.get("carry_pct") or ""
+            try:
+                carry = float(carry) if carry.strip() else 0.0
+            except ValueError:
+                errors.append(f"{t.exit_row['event_id']}: unreadable carry_pct {carry!r}")
+                carry = 0.0
+            t.cost_pct = 2 * t.side_cost_pct + carry
+            t.result_r_gross, t.result_pct_gross = t.result_r, t.result_pct
+            t.result_pct = t.result_pct_gross - t.cost_pct
+            t.result_r = t.result_pct / t.risk_pct
+    return errors
 
 
 # --------------------------------------------------------------- calculations
@@ -489,7 +559,7 @@ def compute_months(trades, marks, prices, as_of):
                 px = value_at(t, mo.end, marks, prices, use_marks=mo.complete)
                 if px is None:
                     raise BuildError(f"no price for {t.trade_id} at {mo.end}")
-                pct = t.open_pct(px)
+                pct = t.open_value(px)
                 now_open[t.trade_id] = pct
                 end_open += pct
                 mo.open_at_end.append((t, px, t.open_r(px), pct))
@@ -512,6 +582,7 @@ def compute_daily(trades, months, marks, prices, as_of):
         days.add(t.open_date)
         if t.exit_date:
             days.add(t.exit_date)
+        days.update(md for md, _ in t.stop_moves if md <= as_of)
     days.update(mo.end for mo in months)
     out = []
     start_index = 100.0
@@ -526,7 +597,7 @@ def compute_daily(trades, months, marks, prices, as_of):
                     use_marks = mo.complete and d == mo.end
                     px = value_at(t, d, marks, prices, use_marks)
                     if px is not None:
-                        open_now += t.open_pct(px)
+                        open_now += t.open_value(px)
             out.append((d, start_index + realised + open_now - mo.start_open_pct))
         start_index = mo.index
     return out
@@ -573,6 +644,52 @@ def closed_equity_drawdown(daily, trades):
         if dd < worst[0] - 1e-12:
             worst = (dd, hwm_day, d)
     return out, worst
+
+
+def realised_series(daily, trades):
+    """[(day, 100 + results of every trade closed by that day)]: closed equity."""
+    closed = [t for t in trades.values() if t.closed]
+    return [(d, 100.0 + sum(t.result_pct for t in closed if t.exit_date <= d)) for d, _ in daily]
+
+
+def risk_series(daily, trades):
+    """[(day, % of equity lost from entry if every stop in force at that close were hit)]."""
+    return [(d, sum(t.risk_at(d) for t in trades.values() if t.is_open_at(d))) for d, _ in daily]
+
+
+def closed_equity_floor(daily, trades):
+    """Lowest the closed-equity drawdown could have gone at each close had every open stop
+    been hit: (closed equity - its high so far) - risk to stops. The drawdown sitting on or
+    above this line means no position lost more than it was sized to lose."""
+    hwm = 100.0
+    out = []
+    for (d, real), (_, risk) in zip(realised_series(daily, trades), risk_series(daily, trades)):
+        hwm = max(hwm, real)
+        out.append((d, min(0.0, real - hwm) - risk))
+    return out
+
+
+def thesis_series(th, daily, trades, prices, as_of):
+    """Daily P&L of one thesis, net, % of equity: [(day, value, floor)] from its first entry
+    to its last exit (or as_of). floor = closed result - risk to the stops of its open trades."""
+    ts = [t for t in trades.values() if t.thesis_id == th]
+    if not ts:
+        return []
+    start = min(t.open_date for t in ts)
+    end = as_of if any(not t.closed for t in ts) else max(t.exit_date for t in ts)
+    days = sorted({d for d, _ in daily if start <= d <= end} | {start, end})
+    out = []
+    for d in days:
+        real = sum(t.result_pct for t in ts if t.closed and t.exit_date <= d)
+        val, risk = real, 0.0
+        for t in ts:
+            if t.is_open_at(d):
+                px = value_at(t, d, {}, prices, False)
+                if px is not None:
+                    val += t.open_value(px)
+                risk += t.risk_at(d)
+        out.append((d, val, real - risk))
+    return out
 
 
 def longest_under_water(values):
@@ -810,13 +927,130 @@ def draw_charts(out_dir, months, daily, trades, stats):
     _save(fig, os.path.join(out_dir, "risk.svg"))
 
 
+def _thesis_colour(th, theses):
+    return THESIS_COLOURS[sorted(theses).index(th) % len(THESIS_COLOURS)]
+
+
+def _value_on(series, d):
+    """Value of a [(day, v)] series at d, or the last one before it."""
+    best = None
+    for x, v in series:
+        if x <= d:
+            best = v
+    return best
+
+
+def _event_marks(trades, until):
+    """(day, kind, trade) for every entry, exit and stop move up to `until`."""
+    out = []
+    for t in trades.values():
+        out.append((t.open_date, "entry", t))
+        if t.closed:
+            out.append((t.exit_date, "exit", t))
+        out += [(md, "stop", t) for md, _ in t.stop_moves if md <= until]
+    return sorted(out, key=lambda e: (e[0], e[2].trade_id))
+
+
+MARKER = {"entry": "^", "exit": "v", "stop": "D"}
+
+
+def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
+    """Methodology §13 charts 6-8: daily equity by thesis with risk to stops, closed-equity
+    drawdown against its floor, and one chart per thesis."""
+    plt = _plt()
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    os.makedirs(out_dir, exist_ok=True)
+    theses = sorted({t.thesis_id for t in trades.values()})
+    days = [d for d, _ in daily]
+    real = realised_series(daily, trades)
+    risk = risk_series(daily, trades)
+    marks = _event_marks(trades, as_of)
+
+    # 6. Daily equity, thesis periods shaded, events marked; risk to stops underneath.
+    fig, (ax, axr) = plt.subplots(2, 1, figsize=(7.5, 4.4), sharex=True,
+                                  gridspec_kw={"height_ratios": [3, 1]})
+    handles = []
+    for th in theses:
+        ts = [t for t in trades.values() if t.thesis_id == th]
+        a = min(t.open_date for t in ts)
+        b = as_of if any(not t.closed for t in ts) else max(t.exit_date for t in ts)
+        c = _thesis_colour(th, theses)
+        ax.axvspan(a, b, color=c, alpha=0.13, lw=0)
+        handles.append(Patch(color=c, alpha=0.35, label=f"{th} · {names.get(th, '')}"))
+    ax.step(days, [v for _, v in real], where="post", color=GREY, lw=1.2, ls="--")
+    ax.plot(days, [v for _, v in daily], color=INK, lw=1.6)
+    for d, kind, t in marks:
+        v = _value_on(daily, d)
+        if v is not None:
+            ax.plot([d], [v], marker=MARKER[kind], ms=6, ls="none", mec="white", mew=0.6,
+                    color=_thesis_colour(t.thesis_id, theses))
+    ax.axhline(100, color=GREY, lw=0.6, ls=":")
+    ax.set_ylabel("Index (start = 100)")
+    ax.set_title("Daily close, net · shading = thesis on · ▲ entry  ▼ exit  ◆ stop moved",
+                 fontsize=9, color=GREY)
+    handles += [Line2D([], [], color=INK, lw=1.6, label="daily equity"),
+                Line2D([], [], color=GREY, lw=1.2, ls="--", label="closed equity")]
+    ax.legend(handles=handles, frameon=False, fontsize=7, loc="upper left", ncol=2)
+    axr.fill_between(days, [v for _, v in risk], 0, step="post", color=INK, alpha=0.18, lw=0)
+    axr.step(days, [v for _, v in risk], where="post", color=INK, lw=0.9)
+    axr.set_ylabel("Risk to\nstops (%)", fontsize=8)
+    axr.set_ylim(0, max([v for _, v in risk] + [1]) * 1.25)
+    _month_axis(axr)
+    _save(fig, os.path.join(out_dir, "equity.svg"))
+
+    # 7. Closed-equity drawdown against its floor.
+    cdd, (worst, _, trough) = closed_equity_drawdown(daily, trades)
+    floor = closed_equity_floor(daily, trades)
+    fig, ax = plt.subplots(figsize=(7.5, 2.6))
+    ax.fill_between(days, [v for _, v in cdd], 0, color=RED, alpha=0.25, lw=0)
+    ax.plot(days, [v for _, v in cdd], color=RED, lw=1.3, label="drawdown from closed equity")
+    ax.step(days, [v for _, v in floor], where="post", color=INK, lw=1, ls="--",
+            label="floor: every open stop hit")
+    if trough:
+        ax.annotate(f"{worst:.1f}%".replace("-", MINUS), (trough, worst), textcoords="offset points",
+                    xytext=(6, -4), fontsize=8, color=RED)
+    ax.set_ylabel("Below closed-equity high\n(% of start equity)", fontsize=8)
+    ax.set_ylim(min([v for _, v in floor] + [-1]) * 1.25, 0.5)
+    ax.legend(frameon=False, fontsize=8, loc="lower right")
+    _month_axis(ax)
+    _save(fig, os.path.join(out_dir, "closed_dd.svg"))
+
+    # 8. One chart per thesis.
+    for th in theses:
+        ser = thesis_series(th, daily, trades, prices, as_of)
+        if not ser:
+            continue
+        c = _thesis_colour(th, theses)
+        fig, ax = plt.subplots(figsize=(7.5, 2.8))
+        xs = [d for d, _, _ in ser]
+        ax.plot(xs, [v for _, v, _ in ser], color=c, lw=1.8, label="thesis P&L (net)")
+        ax.step(xs, [f for _, _, f in ser], where="post", color=INK, lw=1, ls="--",
+                label="floor: every open stop hit")
+        for d, kind, t in marks:
+            if t.thesis_id != th:
+                continue
+            v = next((v for x, v, _ in ser if x == d), None)
+            if v is not None:
+                ax.plot([d], [v], marker=MARKER[kind], ms=7, ls="none", color=c, mec="white", mew=0.6)
+                ax.annotate(t.trade_id if kind == "entry" else "", (d, v), textcoords="offset points",
+                            xytext=(0, 8), ha="center", fontsize=7)
+        ax.axhline(0, color=GREY, lw=0.6, ls=":")
+        ax.set_ylabel("% of equity", fontsize=8)
+        ax.set_title(f"{th} · daily close · ▲ entry  ▼ exit  ◆ stop moved", fontsize=9, color=GREY)
+        ax.legend(frameon=False, fontsize=8, loc="best")
+        import matplotlib.dates as mdates
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
+        _save(fig, os.path.join(out_dir, f"{th}.svg"))
+
+
 # ---------------------------------------------------------------------- pages
 
 def page_header(version, commit, as_of):
     return [
         "> **Model portfolio**: the reference book for my trading. Decisions are published and",
         "> timestamped in real time; live execution follows the same theses, though sizing and",
-        "> timing can differ. Results are gross and are not an account statement. Returns are",
+        "> timing can differ. Results are net of trading costs and are not an account statement. Returns are",
         "> **simple, not compounded**: % of starting equity, added across months (methodology §7).",
         f"> Rules: [methodology v{version}](methodology/v1.md) · Data to {fmt_date(as_of)} close "
         f"· Built from commit `{commit}`",
@@ -881,8 +1115,12 @@ def build_performance_md(ctx):
          f"**Discretionary macro, published before the outcome.** Data to {fmt_date(as_of)} close · "
          f"inception {fmt_date(INCEPTION)}", "",
          "<sub>Model portfolio: every decision is published and timestamped in real time; "
-         "results are simple (not compounded), gross, and not an account statement.</sub>", ""]
+         "results are simple (not compounded), net of trading costs, and not an account statement.</sub>", ""]
     L += headline_table(ctx) + ["", "![Growth](performance/charts/index.svg)", "",
+                                "![Daily equity by thesis](performance/charts/equity.svg)", "",
+                                "<sub>Daily close. Shading marks each thesis from first entry to last exit; "
+                                "the strip underneath is the equity that would be lost if every open stop "
+                                "were hit that day.</sub>", "",
                                 "### Monthly returns (%)", ""]
     L += monthly_grid(months)
     notes = ["\\* partial month"]
@@ -900,7 +1138,7 @@ def build_performance_md(ctx):
             L.append(f"| [{t.trade_id}](performance/theses/{t.thesis_id}.md) | "
                      f"{names.get(t.thesis_id, t.thesis_id)} | {'Long' if t.direction == 1 else 'Short'} "
                      f"{t.price_key} | {fmt_price(t.entry, t.bond)} | {fmt_price(t.stop, t.bond)} | "
-                     f"{fmt_price(px, t.bond)} | **{fmt_pct(t.open_pct(px))}** ({fmt_r(t.open_r(px))}) |")
+                     f"{fmt_price(px, t.bond)} | **{fmt_pct(t.open_value(px))}** ({fmt_r(t.open_r(px))}) |")
         L += ["", "<sub>Unrealised. Included in this month's figure, never in trade statistics.</sub>", ""]
 
     L += ["### Reports", ""] + reports_table(months) + [""]
@@ -912,6 +1150,11 @@ def build_performance_md(ctx):
                        else f"{s['best_share']:.0f}% ({s['best_trade']})")
     L += ["---", "", "<details>", "<summary><b>Risk and statistics</b></summary>", "",
           "![Drawdown](performance/charts/drawdown.svg)", "",
+          "![Drawdown from closed equity](performance/charts/closed_dd.svg)", "",
+          "<sub>Red: how far below the best banked equity the record would stand if everything "
+          "open were closed at that day's close. Dashed: how far it could have fallen had every "
+          "open stop been hit. Red on or above the dashed line means no position lost more than "
+          "it was sized to lose.</sub>", "",
           "| Returns | | Trades | |", "|---|---:|---|---:|",
           f"| Completed months | {m['n_months']} | Closed trades | {s['n_closed']} |",
           f"| Best / worst month | {fmt_pct(m['best'])} / {fmt_pct(m['worst'])} | Win rate | "
@@ -948,13 +1191,13 @@ def build_performance_md(ctx):
     L += ["", "**Was the idea right, and did the trade pay?**", "",
           "|  | Trade won | Trade lost |", "|---|---|---|"]
     for label, keys in (("Thesis confirmed", ("Confirmed",)), ("Thesis killed", ("Killed",)),
-                        ("Untested / open", None)):
+                        ("Thesis withdrawn", ("Withdrawn",)), ("Untested / open", None)):
         cells = []
         for outcome in ("win", "loss"):
             ids = sorted(t.trade_id for t in s["closed_order"]
                          if classify(t.result_r) == outcome and
                          ((verdicts[t.thesis_id][0] in keys) if keys else
-                          verdicts[t.thesis_id][0] not in ("Confirmed", "Killed")))
+                          verdicts[t.thesis_id][0] not in ("Confirmed", "Killed", "Withdrawn")))
             cells.append(f"{len(ids)}" + (f" ({', '.join(ids)})" if ids else ""))
         L.append(f"| {label} | {cells[0]} | {cells[1]} |")
     L += ["", "![Result per trade](performance/charts/trades_r.svg)", "",
@@ -970,7 +1213,9 @@ def build_performance_md(ctx):
           f"equivalent ({fmt_pct(m['compounded'])}) is shown for comparison only.",
           "- **Valuation.** Open positions at the official close: month-end marks for monthly "
           "figures, the latest daily close for this month.",
-          "- **Gross.** Transaction costs assumed negligible; futures carry not modelled."]
+          "- **Net of trading costs.** A fixed cost per side by instrument (methodology §12), "
+          "charged on every entry and exit, plus FX carry. Months frozen before v1.4 keep their "
+          "gross figures in `performance/months/`; this page shows every month net."]
     if backfilled:
         L.append(f"- **Backfilled months.** {', '.join(f'{calendar.month_abbr[mo.m]} {mo.y}' for mo in backfilled)} "
                  f"were calculated on {ctx['frozen_labels'][backfilled[0].key].split(' on ')[1]} from public "
@@ -1075,12 +1320,28 @@ def proof_index(files, receipts_dir="receipts"):
                 continue
     heads.sort()
 
+    # Every commit each recorded head contains, one git call per head. "sha in
+    # ancestors(head)" answers the same question as `git merge-base --is-ancestor
+    # sha head` without starting a git process per pair (tens of thousands of
+    # processes took hours on Windows).
+    _anc = {}
+
+    def ancestors(head):
+        if head not in _anc:
+            out = _git("rev-list", head)
+            _anc[head] = set(out.split()) if out else set()
+        return _anc[head]
+
+    def holds(head, sha):
+        return head == sha or sha in ancestors(head)
+
+    _arrived = {}
+
     def arrived(sha):
         """Earliest recorded time GitHub held this commit (the push that delivered it)."""
-        for when, head, _, _ in heads:
-            if head == sha or _git("merge-base", "--is-ancestor", sha, head) is not None:
-                return when
-        return None
+        if sha not in _arrived:
+            _arrived[sha] = next((when for when, head, _, _ in heads if holds(head, sha)), None)
+        return _arrived[sha]
 
     out = {}
     for f in sorted(set(files)):
@@ -1090,7 +1351,7 @@ def proof_index(files, receipts_dir="receipts"):
         sha = added.splitlines()[-1]
         info = {"commit": sha, "by": None}
         for when, head, name, label in heads:
-            if head == sha or _git("merge-base", "--is-ancestor", sha, head) is not None:
+            if holds(head, sha):
                 if info["by"] is None:
                     info["by"] = (when, name, label)
                 # A Bitcoin-stamped receipt made for the same push that delivered
@@ -1146,6 +1407,9 @@ def build_thesis_md(th, name, verdict, trades, rows, version, commit, as_of, pri
          f"**Verdict:** {v}{src}  ·  **Result:** {res}"
          + (f"  ·  {len(ts) - len(closed)} open" if len(closed) < len(ts) else ""), "",
          f"*Model portfolio. Methodology v{version}; built from commit `{commit}`.*", "",
+         f"![{th} daily P&L](../charts/{th}.svg)", "",
+         "<sub>Daily P&L of this thesis, net, % of equity. Dashed: the result if every open stop "
+         "were hit that day.</sub>", "",
          "| Date (UTC) | Event | Trade | Instrument | Price | Stop | R | % | Source |",
          "|---|---|---|---|---:|---:|---:|---:|---|"]
     proofs = proofs or {}
@@ -1168,7 +1432,7 @@ def build_thesis_md(th, name, verdict, trades, rows, version, commit, as_of, pri
     if open_now:
         L += ["", f"**At {fmt_date(as_of)} close:** " + "; ".join(
             f"{t.trade_id} {fmt_r(t.open_r(value_at(t, as_of, {}, prices, False)))} / "
-            f"{fmt_pct(t.open_pct(value_at(t, as_of, {}, prices, False)))} open"
+            f"{fmt_pct(t.open_value(value_at(t, as_of, {}, prices, False)))} open"
             for t in open_now)]
     L += ["", "*Rows marked `update` show open profit as published in that file: the path, "
           "including give-backs, not only the result.*"]
@@ -1314,6 +1578,13 @@ def main(argv=None):
             print("  -", e)
         return 1
 
+    apply_costs(trades, errors)
+    if errors:
+        print("Build stopped. Fix these and run again:\n")
+        for e in errors:
+            print("  -", e)
+        return 1
+
     version = methodology_version()
     commit = git_commit()
     months = compute_months(trades, marks, prices, as_of)
@@ -1374,9 +1645,12 @@ def main(argv=None):
     since = live_index - 100
     judged = [th for th, (v, _) in verdicts.items() if v in ("Confirmed", "Killed")]
     conf = [th for th in judged if verdicts[th][0] == "Confirmed"]
-    other = len(verdicts) - len(judged)
+    withdrawn = sum(1 for v, _ in verdicts.values() if v == "Withdrawn")
+    other = len(verdicts) - len(judged) - withdrawn
+    excluded = "; ".join(x for x in ((f"{withdrawn} withdrawn" if withdrawn else ""),
+                                     (f"{other} untested/open" if other else "")) if x)
     hit_text = ("—" if not judged else f"{len(conf) / len(judged) * 100:.0f}% ({len(conf)} of "
-                f"{len(judged)} judged; {other} untested/open)")
+                f"{len(judged)} judged" + (f"; {excluded})" if excluded else ")"))
     span = lambda p, t, fmt: "—" if t is None else f"{fmt(p)} → {fmt(t)}"
     metrics = {
         "index": live_index, "since_inception": since, "ytd": ytd,
@@ -1399,6 +1673,7 @@ def main(argv=None):
                frozen_labels=frozen_labels, hit={"text": hit_text})
 
     draw_charts(os.path.join(PERF, "charts"), months, daily, trades, stats)
+    draw_risk_charts(os.path.join(PERF, "charts"), daily, trades, names, prices, as_of)
     write_if_changed("PERFORMANCE.md", build_performance_md(ctx))
     update_readme(ctx)
     proofs = proof_index([r["file"] for r in rows if r.get("file")])
