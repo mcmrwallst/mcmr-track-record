@@ -5,7 +5,7 @@ prove, and how to check both without taking my word for anything. It is
 generated from the receipt files in `/receipts`, not written by hand, so it
 cannot drift out of line with the evidence.
 
-*Generated 2026-12-12 00:08 UTC — 58 of 58 commits attested.*
+*Generated 2026-12-12 00:15 UTC — 59 of 59 commits attested.*
 
 ---
 
@@ -140,6 +140,7 @@ equally strong, and the table does not pretend otherwise.
 | `20bd3253` `Methodology 1.3: add max drawdown from clos...` | 2026-12-09 20:51:16Z | 2026-12-09 20:51:29Z | 13s | GitHub receipt + Bitcoin |
 | `8fcbb273` `Methodology v1.4: net of trading costs, sto...` | 2026-12-11 23:58:54Z | 2026-12-11 23:59:06Z | 12s | GitHub receipt + Bitcoin |
 | `b9dff822` `Chart colours readable in dark mode` | 2026-12-12 00:08:19Z | 2026-12-12 00:08:30Z | 11s | GitHub receipt + Bitcoin |
+| `291d50cf` `Clearer thesis charts: labelled exits and t...` | 2026-12-12 00:15:13Z | 2026-12-12 00:15:24Z | 11s | GitHub receipt + Bitcoin |
 
 ## External anchors (X)
 
