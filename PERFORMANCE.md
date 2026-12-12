@@ -13,7 +13,7 @@
 
 ![Daily equity by thesis](performance/charts/equity.svg)
 
-<sub>Daily close. Shading marks each thesis from first entry to last exit; the strip underneath is the equity that would be lost if every open stop were hit that day.</sub>
+<sub>Daily close. Each thesis has its own row, from first entry (▲) to last exit (▼), with its net result; the strip at the bottom is the equity that would be lost if every open stop were hit that day.</sub>
 
 ### Monthly returns (%)
 

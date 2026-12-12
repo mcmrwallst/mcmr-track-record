@@ -971,31 +971,50 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
     risk = risk_series(daily, trades)
     marks = _event_marks(trades, as_of)
 
-    # 6. Daily equity, thesis periods shaded, events marked; risk to stops underneath.
-    fig, (ax, axr) = plt.subplots(2, 1, figsize=(7.5, 4.4), sharex=True,
-                                  gridspec_kw={"height_ratios": [3, 1]})
-    handles = []
-    for th in theses:
-        ts = [t for t in trades.values() if t.thesis_id == th]
-        a = min(t.open_date for t in ts)
-        b = as_of if any(not t.closed for t in ts) else max(t.exit_date for t in ts)
-        c = _thesis_colour(th, theses)
-        ax.axvspan(a, b, color=c, alpha=0.2, lw=0)
-        handles.append(Patch(color=c, alpha=0.5, label=f"{th} · {names.get(th, '')}"))
+    # 6. Daily equity; underneath, one row per thesis (so overlapping theses never mix)
+    # with its entries above the bar and exits below it; then risk to stops.
+    n = len(theses)
+    fig, (ax, axl, axr) = plt.subplots(
+        3, 1, figsize=(7.5, 4.6 + 0.32 * n), sharex=True,
+        gridspec_kw={"height_ratios": [3, 0.42 * n + 0.25, 1]})
     ax.step(days, [v for _, v in real], where="post", color=GREY, lw=1.2, ls="--")
     ax.plot(days, [v for _, v in daily], color=GREEN, lw=2)
-    for d, kind, t in marks:
-        v = _value_on(daily, d)
-        if v is not None:
-            ax.plot([d], [v], marker=MARKER[kind], ms=6, ls="none", mec="white", mew=0.6,
-                    color=_thesis_colour(t.thesis_id, theses))
     ax.axhline(100, color=GREY, lw=0.6, ls=":")
     ax.set_ylabel("Index (start = 100)")
-    ax.set_title("Daily close, net · shading = thesis on · ▲ entry  ▼ exit  ◆ stop moved",
-                 fontsize=9, color=GREY)
-    handles += [Line2D([], [], color=GREEN, lw=2, label="daily equity"),
-                Line2D([], [], color=GREY, lw=1.2, ls="--", label="closed equity")]
-    ax.legend(handles=handles, frameon=False, fontsize=7, loc="upper left", ncol=2)
+    ax.set_title("Daily close, net", fontsize=9, color=GREY)
+    ax.legend(handles=[Line2D([], [], color=GREEN, lw=2, label="daily equity"),
+                       Line2D([], [], color=GREY, lw=1.2, ls="--", label="closed equity")],
+              frameon=False, fontsize=8, loc="upper left")
+
+    import matplotlib.dates as mdates
+    span = mdates.date2num(days[-1]) - mdates.date2num(days[0])
+    for i, th in enumerate(theses):
+        y = n - 1 - i
+        ts = [t for t in trades.values() if t.thesis_id == th]
+        a = min(t.open_date for t in ts)
+        is_open = any(not t.closed for t in ts)
+        b = as_of if is_open else max(t.exit_date for t in ts)
+        c = _thesis_colour(th, theses)
+        axl.plot([a, b], [y, y], color=c, lw=7, solid_capstyle="butt", alpha=0.85)
+        for d, kind, t in marks:
+            if t.thesis_id != th:
+                continue
+            dy = {"entry": 0.34, "exit": -0.34, "stop": 0.0}[kind]
+            axl.plot([d], [y + dy], marker=MARKER[kind], ms=6, ls="none", color=c,
+                     mec="white", mew=0.6)
+        ser = thesis_series(th, daily, trades, prices, as_of)
+        res = fmt_pct(ser[-1][1]) if ser else ""
+        label = f"{th} · {names.get(th, '')} · {'open ' if is_open else ''}{res}"
+        room_right = mdates.date2num(days[-1]) - mdates.date2num(b) > 0.42 * span
+        axl.annotate(label, (b if room_right else a, y), textcoords="offset points",
+                     xytext=(8 if room_right else -8, 0), ha="left" if room_right else "right",
+                     va="center", fontsize=7.5, color=GREY)
+    axl.set_ylim(-0.75, n - 0.25)
+    axl.set_yticks([])
+    axl.spines["left"].set_visible(False)
+    axl.set_title("Theses · ▲ entry  ▼ exit  ◆ stop moved · result net, % of equity",
+                  fontsize=8, color=GREY, loc="left")
+
     axr.fill_between(days, [v for _, v in risk], 0, step="post", color=GREY, alpha=0.35, lw=0)
     axr.step(days, [v for _, v in risk], where="post", color=GREY, lw=1.2)
     axr.set_ylabel("Risk to\nstops (%)", fontsize=8)
@@ -1138,9 +1157,9 @@ def build_performance_md(ctx):
          "results are simple (not compounded), net of trading costs, and not an account statement.</sub>", ""]
     L += headline_table(ctx) + ["", "![Growth](performance/charts/index.svg)", "",
                                 "![Daily equity by thesis](performance/charts/equity.svg)", "",
-                                "<sub>Daily close. Shading marks each thesis from first entry to last exit; "
-                                "the strip underneath is the equity that would be lost if every open stop "
-                                "were hit that day.</sub>", "",
+                                "<sub>Daily close. Each thesis has its own row, from first entry (▲) to last exit (▼), "
+                                "with its net result; the strip at the bottom is the equity that would be lost "
+                                "if every open stop were hit that day.</sub>", "",
                                 "### Monthly returns (%)", ""]
     L += monthly_grid(months)
     notes = ["\\* partial month"]
