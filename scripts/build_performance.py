@@ -958,6 +958,19 @@ def _event_marks(trades, until):
 MARKER = {"entry": "^", "exit": "v", "stop": "D"}
 
 
+def _flat_when_flat(series, trades):
+    """For drawing only: the daily series has no points on days with nothing open, so a
+    straight line would join the last exit to the next entry and look as if equity drifted
+    while flat. Hold the value until the day before the next point instead."""
+    out = []
+    for i, (d, v) in enumerate(series):
+        if out and not any(t.is_open_at(out[-1][0]) for t in trades.values()) \
+                and (d - out[-1][0]).days > 1:
+            out.append((d - timedelta(days=1), out[-1][1]))
+        out.append((d, v))
+    return out
+
+
 def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
     """Methodology §13 charts 6-8: daily equity by thesis with risk to stops, closed-equity
     drawdown against its floor, and one chart per thesis."""
@@ -978,12 +991,13 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
         3, 1, figsize=(7.5, 4.6 + 0.32 * n), sharex=True,
         gridspec_kw={"height_ratios": [3, 0.42 * n + 0.25, 1]})
     ax.step(days, [v for _, v in real], where="post", color=GREY, lw=1.2, ls="--")
-    ax.plot(days, [v for _, v in daily], color=GREEN, lw=2)
+    flat = _flat_when_flat(daily, trades)
+    ax.plot([d for d, _ in flat], [v for _, v in flat], color=GREEN, lw=2)
     ax.axhline(100, color=GREY, lw=0.6, ls=":")
     ax.set_ylabel("Index (start = 100)")
-    ax.set_title("Daily close, net", fontsize=9, color=GREY)
-    ax.legend(handles=[Line2D([], [], color=GREEN, lw=2, label="daily equity"),
-                       Line2D([], [], color=GREY, lw=1.2, ls="--", label="closed equity")],
+    ax.set_title("Daily close, net · gap between the lines = open profit or loss", fontsize=9, color=GREY)
+    ax.legend(handles=[Line2D([], [], color=GREEN, lw=2, label="daily equity (incl. open positions)"),
+                       Line2D([], [], color=GREY, lw=1.2, ls="--", label="closed equity (banked results only)")],
               frameon=False, fontsize=8, loc="upper left")
 
     import matplotlib.dates as mdates
@@ -1026,8 +1040,10 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
     cdd, (worst, _, trough) = closed_equity_drawdown(daily, trades)
     floor = closed_equity_floor(daily, trades)
     fig, ax = plt.subplots(figsize=(7.5, 2.6))
-    ax.fill_between(days, [v for _, v in cdd], 0, color=RED, alpha=0.25, lw=0)
-    ax.plot(days, [v for _, v in cdd], color=RED, lw=1.3, label="drawdown from closed equity")
+    cflat = _flat_when_flat(cdd, trades)
+    ax.fill_between([d for d, _ in cflat], [v for _, v in cflat], 0, color=RED, alpha=0.25, lw=0)
+    ax.plot([d for d, _ in cflat], [v for _, v in cflat], color=RED, lw=1.3,
+            label="drawdown from closed equity")
     ax.step(days, [v for _, v in floor], where="post", color=FLOOR, lw=1.4, ls="--",
             label="floor: every open stop hit")
     if trough:
