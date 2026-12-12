@@ -350,3 +350,11 @@ def test_floor_is_closed_drawdown_minus_risk_to_stops():
     assert floor[date(2026, 7, 22)] == pytest.approx(-4.0)          # T1 open, 4% at risk
     assert floor[date(2026, 8, 6)] == pytest.approx(-6.0)
     assert all(cdd[d] >= floor[d] - 1e-9 for d in floor)
+
+
+def test_open_table_shows_stop_in_force():
+    t = make_trade(-1, 100.0, 102.0, risk=4.0, opened=date(2026, 9, 21))
+    assert "102" in bp._stop_cell(t, date(2026, 12, 3)) and "entry stop" not in bp._stop_cell(t, date(2026, 12, 3))
+    t.stop_moves.append((date(2026, 12, 4), 100.0))
+    cell = bp._stop_cell(t, date(2026, 12, 11))
+    assert cell.startswith("100") and "entry stop 102" in cell

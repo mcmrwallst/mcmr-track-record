@@ -1095,11 +1095,21 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
         ax.set_title(f"{th} · {total} · ▲ entry  ▼ exit  ◆ stop moved", fontsize=9, color=GREY)
         ax.legend(frameon=False, fontsize=8, loc="best")
         import matplotlib.dates as mdates
+        if (xs[-1] - xs[0]).days <= 20:     # short theses: one tick per day, never repeated
+            ax.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, (xs[-1] - xs[0]).days // 8)))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
         _save(fig, os.path.join(out_dir, f"{th}.svg"))
 
 
 # ---------------------------------------------------------------------- pages
+
+def _stop_cell(t, as_of):
+    """The stop in force now; a moved stop also shows the stop at entry, which R is measured against."""
+    now = t.stop_at(as_of)
+    if now == t.stop:
+        return fmt_price(t.stop, t.bond)
+    return f"{fmt_price(now, t.bond)} <sub>(entry stop {fmt_price(t.stop, t.bond)})</sub>"
+
 
 def page_header(version, commit, as_of):
     return [
@@ -1192,7 +1202,7 @@ def build_performance_md(ctx):
             px = value_at(t, as_of, {}, ctx["prices"], False)
             L.append(f"| [{t.trade_id}](performance/theses/{t.thesis_id}.md) | "
                      f"{names.get(t.thesis_id, t.thesis_id)} | {'Long' if t.direction == 1 else 'Short'} "
-                     f"{t.price_key} | {fmt_price(t.entry, t.bond)} | {fmt_price(t.stop, t.bond)} | "
+                     f"{t.price_key} | {fmt_price(t.entry, t.bond)} | {_stop_cell(t, as_of)} | "
                      f"{fmt_price(px, t.bond)} | **{fmt_pct(t.open_value(px))}** ({fmt_r(t.open_r(px))}) |")
         L += ["", "<sub>Unrealised. Included in this month's figure, never in trade statistics.</sub>", ""]
 

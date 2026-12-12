@@ -11,3 +11,4 @@ Checks run: required fields, event order, file and line references, R and % arit
 - E0010: date-only fill (2026-09-03); checked against that day's range
 - E0013: date-only fill (2026-09-21); checked against that day's range
 - E0015: result_pct 9.30 vs R x risk 9.24 (explained in note)
+- E0019: date-only fill (2026-12-04); checked against that day's range
