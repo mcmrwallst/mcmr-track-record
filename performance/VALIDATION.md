@@ -1,6 +1,6 @@
 # Validation report
 
-Generated from commit `9abdc74` with methodology v1.4. All checks passed; the build stops instead of publishing if any check fails.
+Generated from commit `f7370dc` with methodology v1.4. All checks passed; the build stops instead of publishing if any check fails.
 
 Checks run: required fields, event order, file and line references, R and % arithmetic, every fill inside that day's range, no stop traded before its exit, a month-end mark for every open position, marks equal to the daily closes.
 
