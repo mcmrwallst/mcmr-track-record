@@ -1658,6 +1658,21 @@ def main(argv=None):
     stats = trade_stats(trades)
     verdicts = thesis_verdicts(rows, trades)
 
+    # A month freezes only once every file in trades/ dated in it is in the registry,
+    # so a forgotten trade can never be left out of a frozen report.
+    listed = {r.get("file", "") for r in rows}
+    missing = [f"trades/{f}" for mo in complete
+               if not os.path.exists(os.path.join(PERF, "months", f"{mo.key}.json"))
+               for f in sorted(os.listdir("trades")) if os.path.isdir("trades")
+               and f.startswith(mo.key + "-") and f"trades/{f}" not in listed]
+    if missing:
+        print("Build stopped. These trade files are dated in a month that is about to be frozen "
+              "but are not in performance/registry.csv. Add their rows (event non-trade if a "
+              "file records no trade event) and run again:\n")
+        for f in missing:
+            print("  -", f)
+        return 1
+
     # Frozen periods: write once, never again.
     frozen_labels = {}
     for mo in complete:
@@ -1751,7 +1766,8 @@ def main(argv=None):
               "the build stops instead of publishing if any check fails.", "",
               "Checks run: required fields, event order, file and line references, R and % "
               "arithmetic, every fill inside that day's range, no stop traded before its exit, "
-              "a month-end mark for every open position, marks equal to the daily closes.", "",
+              "a month-end mark for every open position, marks equal to the daily closes, and no "
+              "month frozen while a trade file dated in it is missing from the registry.", "",
               "## Warnings (do not stop the build)", ""]
     vlines += [f"- {w}" for w in warnings] or ["None."]
     write_if_changed(os.path.join(PERF, "VALIDATION.md"), "\n".join(vlines) + "\n")

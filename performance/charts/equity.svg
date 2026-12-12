@@ -1310,15 +1310,15 @@ z
    </g>
    <g id="line2d_33">
     <defs>
-     <path id="m89e403a4ee" d="M -0 4.242641 
+     <path id="m49dcf7160b" d="M 0 4.242641 
 L 4.242641 0 
 L 0 -4.242641 
-L -4.242641 -0 
+L -4.242641 0 
 z
 " style="stroke: #ffffff; stroke-width: 0.6; stroke-linejoin: miter"/>
     </defs>
     <g clip-path="url(#p10e1fe3e74)">
-     <use xlink:href="#m89e403a4ee" x="486.084181" y="275.117898" style="fill: #8455c7; stroke: #ffffff; stroke-width: 0.6; stroke-linejoin: miter"/>
+     <use xlink:href="#m49dcf7160b" x="486.084181" y="275.117898" style="fill: #8455c7; stroke: #ffffff; stroke-width: 0.6; stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="line2d_34">

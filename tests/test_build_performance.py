@@ -358,3 +358,40 @@ def test_open_table_shows_stop_in_force():
     t.stop_moves.append((date(2026, 12, 4), 100.0))
     cell = bp._stop_cell(t, date(2026, 12, 11))
     assert cell.startswith("100") and "entry stop 102" in cell
+
+
+def test_month_does_not_freeze_with_unregistered_trade_file(tmp_path, monkeypatch):
+    """A trade file dated in a month about to freeze, missing from the registry, stops the build."""
+    root = tmp_path
+    (root / "trades").mkdir()
+    (root / "trades" / "t.md").write_text("line1\nline2\nline3\n", encoding="utf-8")
+    (root / "trades" / "2026-07-25_FORGOTTEN.md").write_text("x\n", encoding="utf-8")
+    (root / "methodology").mkdir()
+    (root / "methodology" / "v1.md").write_text("**Version:** 1.4 ·\n", encoding="utf-8")
+    perf = root / "performance"
+    (perf / "prices").mkdir(parents=True)
+    rows = [
+        ["event_id", "ts_utc", "ts_source", "trade_id", "thesis_id", "event", "instrument", "contract",
+         "direction", "price", "stop", "risk_pct", "notional_pct", "result_r", "result_pct",
+         "pct_source", "verdict", "file", "line", "note"],
+        ["E1", "2026-07-22", "date", "T1", "TH1", "open", "X", "", "short", "100", "101", "2.00",
+         "200", "", "", "", "", "trades/t.md", "1", ""],
+        ["E2", "2026-08-10", "date", "T1", "TH1", "exit", "X", "", "short", "98", "101", "2.00",
+         "", "2.00", "4.00", "stated", "Confirmed", "trades/t.md", "2", ""],
+    ]
+    with open(perf / "registry.csv", "w", newline="", encoding="utf-8") as fh:
+        csv.writer(fh).writerows(rows)
+    (perf / "marks.csv").write_text("month_end,trade_id,instrument,mark,price_source,source_url\n"
+                                    "2026-07-31,T1,X,99,test,test\n", encoding="utf-8")
+    (perf / "prices" / "X.csv").write_text(
+        "date,open,high,low,close,source\n2026-07-22,100,100.5,99.8,100,t\n"
+        "2026-07-31,99,99.2,98.9,99,t\n2026-08-10,98.5,98.6,97.9,98,t\n", encoding="utf-8")
+    monkeypatch.chdir(root)
+    monkeypatch.setitem(bp.COST_BPS_PER_SIDE, "X", 0.5)
+    assert bp.main(["--today", "2026-09-15"]) == 1                # July would freeze: refused
+    assert not (perf / "months" / "2026-07.json").exists()
+    with open(perf / "registry.csv", "a", newline="", encoding="utf-8") as fh:
+        csv.writer(fh).writerow(["E3", "2026-07-25", "date", "", "", "non-trade", "", "", "", "", "",
+                                 "", "", "", "", "", "", "trades/2026-07-25_FORGOTTEN.md", "1", ""])
+    assert bp.main(["--today", "2026-09-15"]) == 0                # registered: freezes
+    assert (perf / "months" / "2026-07.json").exists()
