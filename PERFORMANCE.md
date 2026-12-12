@@ -36,7 +36,7 @@
 | Period | Return | Worst month-end drawdown | Report |
 |---|---:|---:|---|
 | 2026-Q4 | +26.93% | 0.00% | In progress |
-| [2026-Q3](performance/quarters/2026-Q3.md) | +12.94% | −3.81% | Frozen (backfilled) |
+| [2026-Q3](performance/quarters/2026-Q3.md) | +12.94% | −3.81% | Frozen (backfilled) · [correction 2026-12-12](performance/quarters/2026-Q3_correction_2026-12-12.md) |
 | 2026 | +39.87% | −3.81% | In progress |
 
 ---
@@ -103,6 +103,6 @@
 - **Valuation.** Open positions at the official close: month-end marks for monthly figures, the latest daily close for this month.
 - **Net of trading costs.** A fixed cost per side by instrument (methodology §12), charged on every entry and exit, plus FX carry. Months frozen before v1.4 keep their gross figures in `performance/months/`; this page shows every month net.
 - **Backfilled months.** Jul 2026, Aug 2026, Sep 2026, Oct 2026 were calculated on 2026-11-20 from public closing prices, after the fact; later months freeze at month-end.
-- **Rules:** [methodology v1.4](methodology/v1.md). **Data:** [registry](performance/registry.csv) · [marks](performance/marks.csv) · [daily prices](performance/prices/) · [validation report](performance/VALIDATION.md). Built from data commit `a77650e`.
+- **Rules:** [methodology v1.5](methodology/v1.md). **Data:** [registry](performance/registry.csv) · [marks](performance/marks.csv) · [daily prices](performance/prices/) · [validation report](performance/VALIDATION.md). Built from data commit `a77650e`.
 
 </details>

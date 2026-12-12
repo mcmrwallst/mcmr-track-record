@@ -32,6 +32,7 @@ rebuild byte-for-byte). Everything else is standard library.
 """
 
 import argparse
+import glob
 import calendar
 import csv
 import json
@@ -1318,6 +1319,10 @@ def reports_table(months):
     """One row per frozen quarter and year, plus the periods still in progress."""
     rows = []
     def period_row(label, ms, link, status):
+        if link:   # dated correction notices beside a frozen report (methodology §10)
+            stem = link[:-3]
+            for c in sorted(glob.glob(stem + "_correction_*.md")):
+                status += f" · [correction {c[len(stem) + 12:-3]}]({c.replace(os.sep, '/')})"
         total = sum(mo.ret for mo in ms)
         pts = [("start", 100.0)] + [(mo.key, mo.index) for mo in months if mo.complete]
         dd = dict(drawdown_series(pts)[0])
@@ -1333,7 +1338,8 @@ def reports_table(months):
         if os.path.exists(f):
             label = json.load(open(os.path.join(PERF, "months", f"{ms[-1].key}.json"),
                                    encoding="utf-8"))["label"].split(" on ")[0]
-            period_row(f"{y}-Q{q}", ms, f"performance/quarters/{y}-Q{q}.md", f"Frozen ({label.lower()})")
+            period_row(f"{y}-Q{q}", ms, f"performance/quarters/{y}-Q{q}.md",
+                       "Frozen" if label == "Frozen" else f"Frozen ({label.lower()})")
         else:
             period_row(f"{y}-Q{q}", ms, None, "In progress")
     for y, ms in sorted(by_y.items(), reverse=True):
@@ -1528,9 +1534,7 @@ def month_json(mo, version, commit, frozen_on, label):
 
 def build_period_md(title, months_in, months_all, trades, version, commit, label, as_of_label):
     first, last = months_in[0], months_in[-1]
-    comp = 1.0
-    for mo in months_in:
-        comp += mo.ret
+    period = sum(mo.ret for mo in months_in)    # simple returns add (methodology §7)
     ytd = 0.0
     for mo in months_all:
         if mo.y == last.y and (mo.m <= last.m):
@@ -1542,7 +1546,7 @@ def build_period_md(title, months_in, months_all, trades, version, commit, label
     worst_in = min((v for k, v in in_dd if k in {mo.key for mo in months_in}), default=0.0)
     L = [f"# {title}", "",
          f"Model portfolio · Methodology v{version} · {label} from commit `{commit}`", "",
-         f"**Period return:** {fmt_pct(comp)}  ·  **Year to date:** "
+         f"**Period return:** {fmt_pct(period)}  ·  **Year to date:** "
          f"{fmt_pct(ytd)}  ·  **Since inception:** {fmt_pct(last.index - 100)}  ·  "
          f"**Worst month-end drawdown in period:** {fmt_pct(worst_in)}", "",
          "| Month | Return | Index | Drawdown |", "|---|---:|---:|---:|"]

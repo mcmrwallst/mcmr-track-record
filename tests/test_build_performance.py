@@ -395,3 +395,15 @@ def test_month_does_not_freeze_with_unregistered_trade_file(tmp_path, monkeypatc
                                  "", "", "", "", "", "", "trades/2026-07-25_FORGOTTEN.md", "1", ""])
     assert bp.main(["--today", "2026-09-15"]) == 0                # registered: freezes
     assert (perf / "months" / "2026-07.json").exists()
+
+
+def test_period_return_is_the_sum_of_its_months():
+    """Simple returns add: a quarter of +3.11, -3.68, +13.82 is +13.25, not +14.25."""
+    ms = [bp.Month(2026, m, date(2026, m, 1), date(2026, m, 28), True, False, ret=r)
+          for m, r in ((7, 3.11), (8, -3.68), (9, 13.82))]
+    idx = 100.0
+    for mo in ms:
+        idx += mo.ret
+        mo.index = idx
+    md = bp.build_period_md("2026-Q3", ms, ms, {}, "1.5", "abc1234", "Frozen on 2026-10-01", "x")
+    assert "**Period return:** +13.25%" in md
