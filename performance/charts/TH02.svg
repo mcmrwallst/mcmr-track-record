@@ -874,7 +874,7 @@ L 452.219389 167.023636
 L 452.219389 167.023636 
 L 507.20554 167.023636 
 L 507.20554 31.496364 
-" clip-path="url(#pa973c05748)" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #2b2b2b"/>
+" clip-path="url(#pa973c05748)" style="fill: none; stroke-dasharray: 5.18,2.24; stroke-dashoffset: 0; stroke: #9a9a9a; stroke-width: 1.4"/>
    </g>
    <g id="line2d_18">
     <defs>
@@ -1414,7 +1414,7 @@ L 60.521875 47.199375
 L 60.521875 47.199375 
 L 68.521875 47.199375 
 L 68.521875 47.199375 
-" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #2b2b2b"/>
+" style="fill: none; stroke-dasharray: 5.18,2.24; stroke-dashoffset: 0; stroke: #9a9a9a; stroke-width: 1.4"/>
     </g>
     <g id="text_21">
      <!-- floor: every open stop hit -->

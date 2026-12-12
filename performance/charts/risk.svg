@@ -838,15 +838,15 @@ z
    </g>
    <g id="line2d_16">
     <defs>
-     <path id="m07aed48794" d="M -0 6.363961 
+     <path id="m2b71ae7cd7" d="M 0 6.363961 
 L 6.363961 0 
 L 0 -6.363961 
-L -6.363961 -0 
+L -6.363961 0 
 z
 " style="stroke: #8a8a8a; stroke-linejoin: miter"/>
     </defs>
     <g clip-path="url(#p02aed54cf7)">
-     <use xlink:href="#m07aed48794" x="472.592578" y="70.986207" style="fill-opacity: 0; stroke: #8a8a8a; stroke-linejoin: miter"/>
+     <use xlink:href="#m2b71ae7cd7" x="472.592578" y="70.986207" style="fill-opacity: 0; stroke: #8a8a8a; stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="patch_3">

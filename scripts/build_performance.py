@@ -57,7 +57,9 @@ MINUS = "\u2212"                  # typographic minus for displayed figures
 GREEN = "#1D9E75"
 RED = "#D85A30"
 GREY = "#8A8A8A"
-INK = "#2B2B2B"
+# Mid-tones only: the charts have transparent backgrounds and must read on GitHub's light
+# and dark themes alike.
+FLOOR = "#9A9A9A"    # worst case if every stop were hit
 # One colour per thesis, in thesis-id order (TH01 first). Blue/orange/purple first so the
 # early theses differ in lightness as well as hue.
 THESIS_COLOURS = ["#3B6FB6", "#C98A1B", "#8455C7", "#2A8C8C", "#B5527A", "#6B7A2E"]
@@ -976,10 +978,10 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
         a = min(t.open_date for t in ts)
         b = as_of if any(not t.closed for t in ts) else max(t.exit_date for t in ts)
         c = _thesis_colour(th, theses)
-        ax.axvspan(a, b, color=c, alpha=0.13, lw=0)
-        handles.append(Patch(color=c, alpha=0.35, label=f"{th} · {names.get(th, '')}"))
+        ax.axvspan(a, b, color=c, alpha=0.2, lw=0)
+        handles.append(Patch(color=c, alpha=0.5, label=f"{th} · {names.get(th, '')}"))
     ax.step(days, [v for _, v in real], where="post", color=GREY, lw=1.2, ls="--")
-    ax.plot(days, [v for _, v in daily], color=INK, lw=1.6)
+    ax.plot(days, [v for _, v in daily], color=GREEN, lw=2)
     for d, kind, t in marks:
         v = _value_on(daily, d)
         if v is not None:
@@ -989,11 +991,11 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
     ax.set_ylabel("Index (start = 100)")
     ax.set_title("Daily close, net · shading = thesis on · ▲ entry  ▼ exit  ◆ stop moved",
                  fontsize=9, color=GREY)
-    handles += [Line2D([], [], color=INK, lw=1.6, label="daily equity"),
+    handles += [Line2D([], [], color=GREEN, lw=2, label="daily equity"),
                 Line2D([], [], color=GREY, lw=1.2, ls="--", label="closed equity")]
     ax.legend(handles=handles, frameon=False, fontsize=7, loc="upper left", ncol=2)
-    axr.fill_between(days, [v for _, v in risk], 0, step="post", color=INK, alpha=0.18, lw=0)
-    axr.step(days, [v for _, v in risk], where="post", color=INK, lw=0.9)
+    axr.fill_between(days, [v for _, v in risk], 0, step="post", color=GREY, alpha=0.35, lw=0)
+    axr.step(days, [v for _, v in risk], where="post", color=GREY, lw=1.2)
     axr.set_ylabel("Risk to\nstops (%)", fontsize=8)
     axr.set_ylim(0, max([v for _, v in risk] + [1]) * 1.25)
     _month_axis(axr)
@@ -1005,7 +1007,7 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
     fig, ax = plt.subplots(figsize=(7.5, 2.6))
     ax.fill_between(days, [v for _, v in cdd], 0, color=RED, alpha=0.25, lw=0)
     ax.plot(days, [v for _, v in cdd], color=RED, lw=1.3, label="drawdown from closed equity")
-    ax.step(days, [v for _, v in floor], where="post", color=INK, lw=1, ls="--",
+    ax.step(days, [v for _, v in floor], where="post", color=FLOOR, lw=1.4, ls="--",
             label="floor: every open stop hit")
     if trough:
         ax.annotate(f"{worst:.1f}%".replace("-", MINUS), (trough, worst), textcoords="offset points",
@@ -1025,7 +1027,7 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
         fig, ax = plt.subplots(figsize=(7.5, 2.8))
         xs = [d for d, _, _ in ser]
         ax.plot(xs, [v for _, v, _ in ser], color=c, lw=1.8, label="thesis P&L (net)")
-        ax.step(xs, [f for _, _, f in ser], where="post", color=INK, lw=1, ls="--",
+        ax.step(xs, [f for _, _, f in ser], where="post", color=FLOOR, lw=1.4, ls="--",
                 label="floor: every open stop hit")
         for d, kind, t in marks:
             if t.thesis_id != th:

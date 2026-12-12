@@ -1367,7 +1367,7 @@ L 277.837866 16.931628
 L 277.837866 65.98465 
 L 500.046148 65.98465 
 L 500.046148 65.98465 
-" clip-path="url(#p3af5f26182)" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #2b2b2b"/>
+" clip-path="url(#p3af5f26182)" style="fill: none; stroke-dasharray: 5.18,2.24; stroke-dashoffset: 0; stroke: #9a9a9a; stroke-width: 1.4"/>
    </g>
    <g id="patch_3">
     <path d="M 63.406875 159.4 
@@ -1494,7 +1494,7 @@ L 380.745994 147.478125
 L 380.745994 147.478125 
 L 388.745994 147.478125 
 L 388.745994 147.478125 
-" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #2b2b2b"/>
+" style="fill: none; stroke-dasharray: 5.18,2.24; stroke-dashoffset: 0; stroke: #9a9a9a; stroke-width: 1.4"/>
     </g>
     <g id="text_15">
      <!-- floor: every open stop hit -->
