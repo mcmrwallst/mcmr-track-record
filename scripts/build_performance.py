@@ -683,14 +683,16 @@ def thesis_series(th, daily, trades, prices, as_of):
     out = []
     for d in days:
         real = sum(t.result_pct for t in ts if t.closed and t.exit_date <= d)
-        val, risk = real, 0.0
+        val, risk, any_open = real, 0.0, False
         for t in ts:
             if t.is_open_at(d):
+                any_open = True
                 px = value_at(t, d, {}, prices, False)
                 if px is not None:
                     val += t.open_value(px)
                 risk += t.risk_at(d)
-        out.append((d, val, real - risk))
+        # No floor while nothing is open: "every open stop hit" has no meaning then.
+        out.append((d, val, real - risk if any_open else None))
     return out
 
 
@@ -1027,19 +1029,35 @@ def draw_risk_charts(out_dir, daily, trades, names, prices, as_of):
         fig, ax = plt.subplots(figsize=(7.5, 2.8))
         xs = [d for d, _, _ in ser]
         ax.plot(xs, [v for _, v, _ in ser], color=c, lw=1.8, label="thesis P&L (net)")
-        ax.step(xs, [f for _, _, f in ser], where="post", color=FLOOR, lw=1.4, ls="--",
-                label="floor: every open stop hit")
+        ax.step(xs, [float("nan") if f is None else f for _, _, f in ser], where="post",
+                color=FLOOR, lw=1.4, ls="--", label="floor: every open stop hit")
+        # Label every event with what happened; events within a few days of each other
+        # alternate above/below so their labels never sit on top of one another.
+        last_d, side = None, 1
         for d, kind, t in marks:
             if t.thesis_id != th:
                 continue
             v = next((v for x, v, _ in ser if x == d), None)
-            if v is not None:
-                ax.plot([d], [v], marker=MARKER[kind], ms=7, ls="none", color=c, mec="white", mew=0.6)
-                ax.annotate(t.trade_id if kind == "entry" else "", (d, v), textcoords="offset points",
-                            xytext=(0, 8), ha="center", fontsize=7)
+            if v is None:
+                continue
+            if kind == "entry":
+                text = f"{t.trade_id} entry"
+            elif kind == "stop":
+                text = f"{t.trade_id} stop moved"
+            else:
+                how = "stopped" if (t.result_r_gross if t.result_r_gross is not None else t.result_r) <= -0.99 else "exit"
+                text = f"{t.trade_id} {how} {fmt_pct(t.result_pct)}"
+            side = -side if last_d is not None and (d - last_d).days <= 4 else (1 if kind != "exit" or t.result_pct >= 0 else -1)
+            last_d = d
+            ax.plot([d], [v], marker=MARKER[kind], ms=7, ls="none", color=c, mec="white", mew=0.6)
+            ax.annotate(text, (d, v), textcoords="offset points", xytext=(0, 10 if side > 0 else -16),
+                        ha="center", fontsize=7.5, color=GREY)
+        ax.margins(x=0.06, y=0.25)
         ax.axhline(0, color=GREY, lw=0.6, ls=":")
         ax.set_ylabel("% of equity", fontsize=8)
-        ax.set_title(f"{th} · daily close · ▲ entry  ▼ exit  ◆ stop moved", fontsize=9, color=GREY)
+        is_open = any(not t.closed for t in trades.values() if t.thesis_id == th)
+        total = f"{'open' if is_open else 'thesis result'} {fmt_pct(ser[-1][1])} net"
+        ax.set_title(f"{th} · {total} · ▲ entry  ▼ exit  ◆ stop moved", fontsize=9, color=GREY)
         ax.legend(frameon=False, fontsize=8, loc="best")
         import matplotlib.dates as mdates
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
