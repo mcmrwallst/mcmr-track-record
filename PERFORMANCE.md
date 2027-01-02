@@ -62,7 +62,7 @@
 | Longest under water | 1 month (ongoing) | Best-trade share of total R | 84% (T002) |
 | Return ÷ max drawdown | 7.0 | Avg hold, winners / losers | 15.3 days / 8.0 days |
 | Avg / max risk per trade | 2.73% / 4.00% | Longest losing streak | 2 |
-| Max notional exposure | 771% of equity | Thesis hit rate | 100% (2 of 2 judged; 1 withdrawn; 1 untested/open) |
+| Max notional exposure | 771% of equity | Thesis profit rate | 100% (3 of 3 finished, including 1 withdrawn) · 1 open, not included |
 
 <sub>Returns and drawdowns are % of starting equity (simple). Annualised return, volatility, Sharpe, Sortino and S&P 500 correlation appear once 24 monthly returns exist (6 so far).</sub>
 
@@ -103,6 +103,6 @@
 - **Valuation.** Open positions at the official close: month-end marks for monthly figures, the latest daily close for this month.
 - **Net of trading costs.** A fixed cost per side by instrument (methodology §12), charged on every entry and exit, plus FX carry. Months frozen before v1.4 keep their gross figures in `performance/months/`; this page shows every month net.
 - **Backfilled months.** Jul 2026, Aug 2026, Sep 2026, Oct 2026 were calculated on 2026-11-20 from public closing prices, after the fact; later months freeze at month-end.
-- **Rules:** [methodology v1.5](methodology/v1.md). **Data:** [registry](performance/registry.csv) · [marks](performance/marks.csv) · [daily prices](performance/prices/) · [validation report](performance/VALIDATION.md). Built from data commit `eeb7436`.
+- **Rules:** [methodology v1.6](methodology/v1.md). **Data:** [registry](performance/registry.csv) · [marks](performance/marks.csv) · [daily prices](performance/prices/) · [validation report](performance/VALIDATION.md). Built from data commit `78a42a9`.
 
 </details>
