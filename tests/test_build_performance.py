@@ -407,3 +407,22 @@ def test_period_return_is_the_sum_of_its_months():
         mo.index = idx
     md = bp.build_period_md("2026-Q3", ms, ms, {}, "1.5", "abc1234", "Frozen on 2026-10-01", "x")
     assert "**Period return:** +13.25%" in md
+
+
+def test_thesis_profit_rate_counts_withdrawn_losses_and_leaves_out_open():
+    """Methodology §9: every finished thesis counts by net result; open ones never do."""
+    def t(tid, th, pct):
+        x = closed(tid, pct if pct is not None else 0.0)
+        x.thesis_id, x.result_pct = th, pct
+        if pct is None:
+            x.exit_date = x.exit_row = None
+        return x
+    trades = {"T1": t("T1", "A", -4.0), "T2": t("T2", "A", 9.0),      # finished, net profit
+              "T3": t("T3", "B", -1.5),                               # withdrawn at a loss
+              "T4": t("T4", "C", -4.0), "T5": t("T5", "C", None)}     # one closed, one still open
+    assert not trades["T5"].closed
+    verdicts = {"A": ("Confirmed", None), "B": ("Withdrawn", None), "C": ("Open", None)}
+    assert bp.thesis_profit_text(trades, verdicts) == \
+        "50% (1 of 2 finished, including 1 withdrawn) · 1 open, not included"
+    only_open = {k: v for k, v in trades.items() if k in ("T4", "T5")}
+    assert bp.thesis_profit_text(only_open, verdicts) == "— (none finished) · 1 open, not included"

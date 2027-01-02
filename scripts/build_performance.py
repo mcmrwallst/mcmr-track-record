@@ -798,6 +798,27 @@ def thesis_verdicts(rows, trades):
     return out
 
 
+def thesis_profit_text(trades, verdicts):
+    """Finished theses that made money, net of costs / finished theses (methodology §9).
+
+    Finished = at least one closed trade and no position open now. The verdict does not
+    matter, so a withdrawn thesis counts like any other, as a profit or as a loss.
+    """
+    by_thesis = {}
+    for t in trades.values():
+        by_thesis.setdefault(t.thesis_id, []).append(t)
+    finished = [th for th, ts in by_thesis.items() if all(t.closed for t in ts)]
+    n_open = len(by_thesis) - len(finished)
+    tail = f" · {n_open} open, not included" if n_open else ""
+    if not finished:
+        return f"— (none finished){tail}"
+    won = sum(1 for th in finished if sum(t.result_pct for t in by_thesis[th]) > 0)
+    withdrawn = sum(1 for th in finished if verdicts.get(th, ("",))[0] == "Withdrawn")
+    incl = f", including {withdrawn} withdrawn" if withdrawn else ""
+    return (f"{won / len(finished) * 100:.0f}% ({won} of {len(finished)} finished"
+            f"{incl}){tail}")
+
+
 # --------------------------------------------------------------------- charts
 
 def _plt():
@@ -1237,8 +1258,8 @@ def build_performance_md(ctx):
           f"{_days(s['hold_win'])} / {_days(s['hold_loss'])} |",
           f"| Avg / max risk per trade | {fmt_pct(s['avg_risk'], False)} / {fmt_pct(s['max_risk'], False)} "
           f"| Longest losing streak | {s['loss_streak']} |",
-          f"| Max notional exposure | {fmt_pct(s['max_notional'], False, 0)} of equity | Thesis hit rate | "
-          f"{ctx['hit']['text']} |",
+          f"| Max notional exposure | {fmt_pct(s['max_notional'], False, 0)} of equity | Thesis profit rate | "
+          f"{ctx['profit_text']} |",
           "",
           f"<sub>Returns and drawdowns are % of starting equity (simple). Annualised return, "
           f"volatility, Sharpe, Sortino and S&P 500 correlation appear once "
@@ -1727,14 +1748,7 @@ def main(argv=None):
         if mo.y == as_of.year:
             ytd += mo.ret
     since = live_index - 100
-    judged = [th for th, (v, _) in verdicts.items() if v in ("Confirmed", "Killed")]
-    conf = [th for th in judged if verdicts[th][0] == "Confirmed"]
-    withdrawn = sum(1 for v, _ in verdicts.values() if v == "Withdrawn")
-    other = len(verdicts) - len(judged) - withdrawn
-    excluded = "; ".join(x for x in ((f"{withdrawn} withdrawn" if withdrawn else ""),
-                                     (f"{other} untested/open" if other else "")) if x)
-    hit_text = ("—" if not judged else f"{len(conf) / len(judged) * 100:.0f}% ({len(conf)} of "
-                f"{len(judged)} judged" + (f"; {excluded})" if excluded else ")"))
+    profit = thesis_profit_text(trades, verdicts)
     span = lambda p, t, fmt: "—" if t is None else f"{fmt(p)} → {fmt(t)}"
     metrics = {
         "index": live_index, "since_inception": since, "ytd": ytd,
@@ -1754,7 +1768,7 @@ def main(argv=None):
     }
     ctx = dict(metrics=metrics, stats=stats, months=months, trades=trades, verdicts=verdicts,
                names=names, version=version, commit=commit, as_of=as_of, prices=prices,
-               frozen_labels=frozen_labels, hit={"text": hit_text})
+               frozen_labels=frozen_labels, profit_text=profit)
 
     draw_charts(os.path.join(PERF, "charts"), months, daily, trades, stats)
     draw_risk_charts(os.path.join(PERF, "charts"), daily, trades, names, prices, as_of)
